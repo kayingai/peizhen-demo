@@ -50,17 +50,43 @@
     var open = links.classList.toggle("open");
     toggle.setAttribute("aria-expanded", open ? "true" : "false");
   });
+  function closeMenu() { links.classList.remove("open"); toggle.setAttribute("aria-expanded", "false"); document.body.classList.remove("menu-open"); }
+  toggle.addEventListener("click", function () { document.body.classList.toggle("menu-open", links.classList.contains("open")); });
   links.addEventListener("click", function (e) {
-    if (e.target.tagName === "A") { links.classList.remove("open"); toggle.setAttribute("aria-expanded", "false"); }
+    if (e.target.closest("a")) closeMenu();
   });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
+  var navEl = document.querySelector(".nav");
+  window.addEventListener("scroll", function () { navEl.classList.toggle("scrolled", window.scrollY > 8); }, { passive: true });
+
+  // scroll spy
+  if ("IntersectionObserver" in window) {
+    var navAnchors = Array.prototype.slice.call(links.querySelectorAll('a[href^="#"]'));
+    var spy = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        navAnchors.forEach(function (a) { a.classList.toggle("active", a.getAttribute("href") === "#" + en.target.id && !a.classList.contains("nav-contact")); });
+      });
+    }, { rootMargin: "-40% 0px -55% 0px" });
+    ["services", "pains", "departments", "hospitals", "routes", "process", "contact"].forEach(function (id) { var el = $(id); if (el) spy.observe(el); });
+
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reduce) {
+      var rev = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add("in"); rev.unobserve(en.target); } });
+      }, { rootMargin: "0px 0px -8% 0px" });
+      document.querySelectorAll(".sec-head, .cards, .pain-list, .dept-grid, .finder, .hospital-layout, .route-panel, .process, .coverage, .contact-card").forEach(function (el) { el.classList.add("reveal"); rev.observe(el); });
+      setTimeout(function () { document.querySelectorAll(".reveal:not(.in)").forEach(function (el) { el.classList.add("in"); }); }, 2500);
+    }
+  }
 
   // services
   $("serviceCards").innerHTML = services.map(function (s, i) {
-    return '<article class="svc"><span class="svc-num">0' + (i + 1) + '</span><div class="svc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + s.i + '"/></svg></div><h3>' + esc(s.t) + '</h3><p>' + esc(s.d) + '</p></article>';
+    return '<article class="svc"><div class="svc-top"><div class="svc-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + s.i + '"/></svg></div><span class="svc-num">0' + (i + 1) + '</span></div><h3>' + esc(s.t) + '</h3><p>' + esc(s.d) + '</p></article>';
   }).join("");
 
   $("painList").innerHTML = pains.map(function (p) { return "<li><p>" + esc(p) + "</p></li>"; }).join("");
-  $("deptGrid").innerHTML = depts.map(function (d) { return '<article class="dept"><h3>' + esc(d[0]) + '</h3><p>' + esc(d[1]) + '</p></article>'; }).join("");
+  $("deptGrid").innerHTML = depts.map(function (d, i) { return '<article class="dept"><span class="dept-k">科室 0' + (i + 1) + '</span><h3>' + esc(d[0]) + '</h3><p>' + esc(d[1]) + '</p></article>'; }).join("");
   $("processList").innerHTML = process.map(function (p) { return "<li><h3>" + esc(p[0]) + "</h3><p>" + esc(p[1]) + "</p></li>"; }).join("");
 
   // flat hospital index
@@ -82,6 +108,9 @@
       return '<button type="button" class="chip' + (on ? " active" : "") + '" data-prov="' + esc(c.province) + '" role="tab" aria-selected="' + on + '">' + esc(c.province) + (c.province !== c.capital ? "<small>" + esc(c.capital) + "</small>" : "") + "</button>";
     }).join("");
     $("provChips").innerHTML = html;
+    $("provSelect").innerHTML = '<option value="">全部省份（31 个省会和首府）</option>' + cities.map(function (c) {
+      return '<option value="' + esc(c.province) + '"' + (state.prov === c.province ? " selected" : "") + '>' + esc(locLabel(c)) + '</option>';
+    }).join("");
   }
 
   function filtered() {
@@ -109,10 +138,15 @@
         html += '<div class="h-group"><div class="h-group-title">' + esc(locLabel(x.c)) + "</div>";
         lastCi = x.ci;
       }
-      html += '<button type="button" class="h-item' + (x.key === state.key ? " active" : "") + '" data-key="' + x.key + '"><b>' + esc(x.h.name) + "</b><span>" + esc(x.h.campus) + " · " + esc(x.h.address) + "</span></button>";
+      var hasRoute = x.h.routes && x.h.routes.length;
+      html += '<button type="button" class="h-item' + (x.key === state.key ? " active" : "") + '" data-key="' + x.key + '" aria-pressed="' + (x.key === state.key) + '"><b>' + esc(x.h.name) + (hasRoute ? '<span class="rt">站点路线</span>' : "") + "</b><span>" + esc(x.h.campus) + " · " + esc(x.h.address) + "</span></button>";
     });
     html += "</div>";
     box.innerHTML = html;
+    var provs = {};
+    list.forEach(function (x) { provs[x.ci] = 1; });
+    $("resultCount").innerHTML = list.length ? "共 <b>" + list.length + "</b> 家医院 · " + Object.keys(provs).length + " 个省会" : "没有匹配结果";
+    $("searchClear").classList.toggle("show", !!state.query);
     return list;
   }
 
@@ -139,9 +173,10 @@
       rows += '<div class="hd-row"><dt>资料来源</dt><dd class="hd-links">' + h.links.map(function (l) { return '<a href="' + esc(l.href) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + " ↗</a>"; }).join("") + "</dd></div>";
     }
     $("hospitalDetail").innerHTML =
-      '<div class="hd-top"><span class="hd-loc">' + esc(locLabel(x.c)) + '</span><h3>' + esc(h.name) + "</h3><p>" + esc(h.campus) + "</p></div>" +
+      '<div class="hd-top"><div class="hd-meta"><span class="hd-loc">' + esc(locLabel(x.c)) + '</span>' + (h.routes && h.routes.length ? '<span class="hd-badge">已收录 ' + h.routes.length + ' 条站点到院路线</span>' : "") + '</div><h3>' + esc(h.name) + "</h3><p>" + esc(h.campus) + "</p></div>" +
       '<dl class="hd-body">' + rows + "</dl>" +
-      '<div class="hd-actions"><a class="btn btn-primary" href="#routes" data-route="' + x.key + '">查看 3D 到院路线</a><span class="note">信息来自公开资料，出行前请以医院当日公布为准。</span></div>';
+      '<div class="hd-actions"><div><a class="btn btn-primary" href="#routes" data-route="' + x.key + '">查看 3D 到院路线 <span class="arr" aria-hidden="true">→</span></a><p class="note" style="margin:10px 0 0">信息来自公开资料，出行前请以医院当日公布为准。</p></div>' +
+      '<div class="hd-nav"><button type="button" data-step="-1">← 上一家</button><button type="button" data-step="1">下一家 →</button></div></div>';
   }
 
   function refresh(keepSelection) {
@@ -172,11 +207,44 @@
     renderList();
     renderDetail();
     emit();
+    scrollDetailOnMobile();
   });
   $("search").addEventListener("input", function (e) {
     state.query = e.target.value;
     refresh();
   });
+  $("searchClear").addEventListener("click", function () {
+    state.query = "";
+    $("search").value = "";
+    refresh();
+    $("search").focus();
+  });
+  $("provSelect").addEventListener("change", function (e) {
+    state.prov = e.target.value || null;
+    refresh();
+  });
+
+  function stepHospital(dir) {
+    var list = filtered();
+    if (!list.length) list = all;
+    var idx = 0;
+    for (var i = 0; i < list.length; i++) if (list[i].key === state.key) idx = i;
+    idx = (idx + dir + list.length) % list.length;
+    state.key = list[idx].key;
+    renderList();
+    renderDetail();
+    emit();
+  }
+  $("hospitalDetail").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-step]");
+    if (!b) return;
+    stepHospital(Number(b.dataset.step));
+  });
+  function scrollDetailOnMobile() {
+    if (window.matchMedia("(max-width:760px)").matches) {
+      setTimeout(function () { $("hospitalDetail").scrollIntoView({ behavior: "smooth", block: "start" }); }, 30);
+    }
+  }
   $("hospitalDetail").addEventListener("click", function (e) {
     var a = e.target.closest("[data-route]");
     if (!a) return;

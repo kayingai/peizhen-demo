@@ -10,6 +10,7 @@
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
 </script>
+<style>.br-m{display:none}@media (max-width:760px){.br-m{display:inline}}</style>
 </head>
 <body>
 <a class="skip" href="#main">跳到正文</a>
@@ -38,21 +39,16 @@
     <div class="wrap hero-in">
       <div class="hero-copy">
         <p class="eyebrow">覆盖大陆 31 个省会和首府 · 62 家主要三甲医院</p>
-        <h1>看病路上，<br><em>有人陪你</em>走完每一步</h1>
+        <h1>看病路上，<br><em>有人陪你</em><span class="nw">走完每一步</span></h1>
         <p class="lead">从出发前整理资料，到院内挂号、候诊、检查、取药，再到异地就医的到院路线，陪诊服务把繁琐的就医环节一件件理顺。本站汇总了各省会主要三甲医院的公开就医信息，方便提前了解。</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#hospitals">查找医院资料</a>
+          <a class="btn btn-primary" href="#hospitals">查找医院资料 <span class="arr" aria-hidden="true">→</span></a>
           <a class="btn btn-ghost" href="#routes">查看 3D 到院路线</a>
         </div>
-        <dl class="hero-stats">
-          <div><dt>31</dt><dd>省会与首府</dd></div>
-          <div><dt>62</dt><dd>主要三甲医院</dd></div>
-          <div><dt>7</dt><dd>家医院有站点到院路线</dd></div>
-        </dl>
       </div>
       <div class="hero-art" aria-hidden="true">
         <div class="art-card art-main">
-          <div class="art-head"><span class="dot"></span> 今日陪诊安排</div>
+          <div class="art-head"><span class="t"><span class="dot"></span> 一次陪诊的安排</span><span class="tag-demo">流程示意</span></div>
           <ol class="art-steps">
             <li class="done"><b>院前沟通</b><span>确认科室、时间与所需资料</span></li>
             <li class="done"><b>到院会合</b><span>在约定地点接到就诊人</span></li>
@@ -69,6 +65,13 @@
           <div><b>资料已整理</b><span>病历 · 影像片 · 用药清单</span></div>
         </div>
       </div>
+    </div>
+    <div class="stat-band">
+      <dl class="wrap hero-stats">
+        <div><dt>31</dt><dd>个省会与首府</dd></div>
+        <div><dt>62</dt><dd>家主要三甲医院</dd></div>
+        <div><dt>7</dt><dd>家医院收录了机场、车站到院路线</dd></div>
+      </dl>
     </div>
   </section>
 
@@ -109,16 +112,22 @@
     <div class="wrap">
       <div class="sec-head">
         <p class="eyebrow">各省会主要三甲医院</p>
-        <h2>按省份查找医院的地址、优势科室与交通</h2>
+        <h2>按省份查找医院的地址、<br class="br-m">优势科室与交通</h2>
         <p class="sec-sub">优势科室来自公开专科声誉信息，仅供了解医院特点。出行前请以医院当日公布的信息为准。</p>
       </div>
 
       <div class="finder">
-        <label class="search">
-          <span class="sr">搜索医院或城市</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <input id="search" type="search" placeholder="搜索医院、省份或省会，例如：华西、武汉" autocomplete="off">
-        </label>
+        <div class="finder-top">
+          <label class="search">
+            <span class="sr">搜索医院或城市</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input id="search" type="search" placeholder="搜索医院、科室、省份或省会，例如：华西、骨科、武汉" autocomplete="off">
+            <button type="button" class="search-clear" id="searchClear" aria-label="清除搜索">×</button>
+          </label>
+          <p class="result-count" id="resultCount" aria-live="polite"></p>
+        </div>
+        <label class="sr" for="provSelect">选择省份</label>
+        <select class="prov-select" id="provSelect"></select>
         <div class="prov-chips" id="provChips" role="tablist" aria-label="选择省份"></div>
       </div>
 
@@ -156,10 +165,13 @@
         <div class="route-body">
           <div class="stage" id="stage">
             <div class="stage-labels" id="stageLabels"></div>
-            <div class="stage-hint" id="stageHint">拖动旋转 · 滚轮缩放</div>
+            <div class="stage-hint" id="stageHint">拖动旋转 · 滚轮或双指缩放</div>
+            <div class="stage-badge">示意图 · 非实时导航</div>
+            <div class="stage-legend" id="stageLegend" aria-hidden="true"></div>
             <div class="stage-fallback" id="stageFallback" hidden>当前浏览器无法显示 3D 画面，请查看右侧的路线步骤。</div>
           </div>
           <div class="route-steps">
+            <p class="rs-k">路线步骤</p>
             <p class="rs-from" id="routeFrom"></p>
             <ol id="routeSteps"></ol>
             <p class="rs-note" id="routeNote"></p>
@@ -236,6 +248,7 @@
       <p>如遇紧急情况，请拨打急救电话 120。</p>
     </div>
   </div>
+  <div class="wrap footer-bottom"><span>陪诊服务演示站</span><span>路线示意图不代表实际道路走向，出行请以现场指引为准。</span></div>
 </footer>
 
 <script src="data.js"></script>

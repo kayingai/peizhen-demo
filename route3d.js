@@ -39,7 +39,7 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
   }
 
   indexEl.innerHTML = withRoutes.map(function (x) {
-    return '<button type="button" data-key="' + x.key + '">' + esc(x.h.name) + "<small>" + esc(x.c.province === x.c.capital ? x.c.province : x.c.capital) + " · " + x.h.routes.length + " 条出发路线</small></button>";
+    return '<button type="button" data-key="' + x.key + '"' + (x.key === current.key ? ' class="active"' : "") + '><b>' + esc(x.h.name) + "</b><small>" + esc(x.c.province === x.c.capital ? x.c.province : x.c.capital) + " · " + x.h.routes.length + " 条出发路线</small></button>";
   }).join("");
   indexEl.addEventListener("click", function (e) {
     var b = e.target.closest("button");
@@ -49,6 +49,11 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
     document.getElementById("routes").scrollIntoView({ behavior: "smooth" });
   });
 
+  function markIndex() {
+    Array.prototype.forEach.call(indexEl.querySelectorAll("button"), function (b) {
+      b.classList.toggle("active", b.dataset.key === current.key);
+    });
+  }
   function selectHospital(key) {
     current.key = key;
     current.ri = 0;
@@ -331,7 +336,7 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
         var node = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x8fd3c3, emissiveIntensity: 0.3 }));
         node.position.copy(ap);
         routeGroup.add(node);
-        addLabel(steps[j], new THREE.Vector3(gp.x, 7.6, gp.z), "end", "");
+        addLabel(hospitalName || steps[j], new THREE.Vector3(gp.x, 7.6, gp.z), "end", "终");
       } else {
         // station pad
         var pad = new THREE.Mesh(
@@ -383,9 +388,26 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
   function addLabel(text, pos, cls, num) {
     var el = document.createElement("div");
     el.className = "lbl" + (cls ? " " + cls : "");
-    el.innerHTML = (num ? '<span class="n">' + esc(num) + "</span>" : "") + esc(text);
     labelLayer.appendChild(el);
-    labels.push({ el: el, pos: pos });
+    labels.push({ el: el, pos: pos, text: text, cls: cls, num: num, compact: null });
+  }
+  var legendEl = document.getElementById("stageLegend");
+  function setLabelMode(l, compact) {
+    if (l.compact === compact) return;
+    l.compact = compact;
+    l.el.className = "lbl" + (l.cls ? " " + l.cls : "") + (compact ? " pin" : "");
+    l.el.innerHTML = compact
+      ? '<span class="n">' + esc(l.num) + "</span>"
+      : (l.num && l.cls !== "end" ? '<span class="n">' + esc(l.num) + "</span>" : "") + esc(l.text);
+  }
+  function renderLegend(compact) {
+    if (!legendEl) return;
+    legendEl.classList.toggle("show", compact);
+    if (!compact) return;
+    var html = labels.map(function (l) {
+      return '<span class="' + (l.cls === "start" ? "lg-start" : l.cls === "end" ? "lg-end" : "") + '"><i>' + esc(l.num) + "</i>" + esc(l.text) + "</span>";
+    }).join("");
+    if (legendEl.innerHTML !== html) legendEl.innerHTML = html;
   }
 
   function resetView() {
@@ -411,32 +433,59 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
   }
 
   var tmp = new THREE.Vector3();
+  function overlaps(a, b, pad) {
+    return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + pad && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + pad;
+  }
   function placeLabels() {
     var w = stage.clientWidth, h = stage.clientHeight;
-    var placed = [];
+    var compact = w < 620;
+    renderLegend(compact);
+    var reserveBottom = compact && legendEl ? legendEl.offsetHeight + 22 : 8;
+    var items = [];
     labels.forEach(function (l) {
+      setLabelMode(l, compact);
       tmp.copy(l.pos).project(camera);
-      var visible = tmp.z < 1;
-      var x = (tmp.x * 0.5 + 0.5) * w;
-      var y = (-tmp.y * 0.5 + 0.5) * h;
-      if (!visible) { l.el.style.display = "none"; return; }
+      if (tmp.z >= 1) { l.el.style.display = "none"; return; }
       l.el.style.display = "";
-      var lw = l.el.offsetWidth, lh = l.el.offsetHeight;
-      // keep inside stage horizontally
-      x = Math.max(lw / 2 + 6, Math.min(w - lw / 2 - 6, x));
-      var lift = 10;
-      // simple overlap avoidance: push up if overlapping a previously placed label
-      for (var iter = 0; iter < 6; iter++) {
-        var hit = false;
-        for (var k = 0; k < placed.length; k++) {
-          var p = placed[k];
-          if (Math.abs(p.x - x) < (p.w + lw) / 2 + 4 && Math.abs((p.y - p.h / 2) - (y - lift - lh / 2)) < (p.h + lh) / 2 + 2) { hit = true; break; }
+      items.push({ l: l, ax: (tmp.x * 0.5 + 0.5) * w, ay: (-tmp.y * 0.5 + 0.5) * h, w: l.el.offsetWidth, h: l.el.offsetHeight });
+    });
+    var placed = [];
+    function clampX(x, lw) { return Math.max(lw / 2 + 6, Math.min(w - lw / 2 - 6, x)); }
+    if (compact) {
+      items.forEach(function (it) {
+        var cx = clampX(it.ax, it.w), cy = it.ay;
+        var tries = [[0, 0], [0, -30], [0, 30], [-30, 0], [30, 0], [0, -60], [-30, -30], [30, -30]];
+        for (var t = 0; t < tries.length; t++) {
+          var c = { x: clampX(it.ax + tries[t][0], it.w), y: it.ay + tries[t][1], w: it.w, h: it.h };
+          var hit = placed.some(function (p) { return overlaps(p, c, 3); });
+          if (!hit || t === tries.length - 1) { cx = c.x; cy = c.y; break; }
         }
-        if (!hit) break;
-        lift += lh + 6;
+        placed.push({ x: cx, y: cy, w: it.w, h: it.h });
+        it.l.el.style.transform = "translate(" + cx.toFixed(1) + "px," + cy.toFixed(1) + "px) translate(-50%,-50%)";
+      });
+      return;
+    }
+    items.forEach(function (it) {
+      var lw = it.w, lh = it.h;
+      var cands = [
+        [0, -12], [0, -12 - (lh + 8)], [0, -12 - 2 * (lh + 8)],
+        [lw * 0.55 + 14, -12], [-(lw * 0.55 + 14), -12],
+        [0, lh + 26], [lw * 0.55 + 14, -12 - (lh + 8)], [-(lw * 0.55 + 14), -12 - (lh + 8)],
+        [0, -12 - 3 * (lh + 8)]
+      ];
+      var best = null;
+      for (var t = 0; t < cands.length; t++) {
+        var cx = clampX(it.ax + cands[t][0], lw);
+        var cy = it.ay + cands[t][1];
+        var rect = { x: cx, y: cy - lh / 2, w: lw, h: lh };
+        if (rect.y - lh / 2 < 6) continue;
+        if (cy > h - reserveBottom) continue;
+        var hit = placed.some(function (p) { return overlaps(p, rect, 5); });
+        if (!hit) { best = rect; break; }
       }
-      placed.push({ x: x, y: y - lift, w: lw, h: lh });
-      l.el.style.transform = "translate(" + x.toFixed(1) + "px," + (y - lift).toFixed(1) + "px) translate(-50%,-100%)";
+      if (!best) best = { x: clampX(it.ax, lw), y: it.ay - 12 - lh / 2, w: lw, h: lh };
+      placed.push(best);
+      it.l.el.style.transform = "translate(" + best.x.toFixed(1) + "px," + (best.y + lh / 2).toFixed(1) + "px) translate(-50%,-100%)";
     });
   }
 
@@ -493,6 +542,7 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
       note = "这家医院暂未收录有公开来源的机场、高铁站或火车站到院路线，这里展示附近地铁或公交到医院的示意。";
     }
     noteEl.innerHTML = note + (src ? " 来源：" + src : "");
+    markIndex();
     buildRoute(r.steps, x.h.name);
   }
 
